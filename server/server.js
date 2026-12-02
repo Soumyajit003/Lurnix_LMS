@@ -24,10 +24,26 @@ await connectDB();
 await connectCloudinary();
 
 // Middlewares
-app.use(cors({
-    origin: process.env.FRONTEND_URL,
+const allowedOrigins = [
+  "http://localhost:5173",
+  "https://lurnix-lms.vercel.app",
+];
+
+app.use(
+  cors({
+    origin: (origin, callback) => {
+      // Allow requests without an Origin header
+      if (!origin || allowedOrigins.includes(origin)) {
+        return callback(null, true);
+      }
+
+      return callback(new Error(`CORS blocked for origin: ${origin}`));
+    },
     credentials: true,
-}));
+    methods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+    allowedHeaders: ["Content-Type", "Authorization"],
+  })
+);
 
 app.use(cookieParser());
 
