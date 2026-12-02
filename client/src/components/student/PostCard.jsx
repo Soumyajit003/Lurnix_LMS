@@ -2,32 +2,28 @@ import React, { useContext, useState } from 'react';
 import { Link } from 'react-router-dom';
 import moment from 'moment';
 import { AppContext } from '../../context/AppContext';
-import { useUser } from '@clerk/clerk-react';
-import axios from 'axios';
+import axiosInstance from '../../api/axiosInstance';
 import { toast } from 'react-toastify';
 import ConfirmModal from './ConfirmModal';
 
 const PostCard = ({ post, onDelete }) => {
-    const { backendUrl, getToken } = useContext(AppContext);
-    const { user } = useUser();
+    const { userData } = useContext(AppContext);
     const [isModalOpen, setIsModalOpen] = useState(false);
 
     const handleDelete = async () => {
         try {
-            const token = await getToken();
-            const { data } = await axios.delete(
-                `${backendUrl}/api/discussion/post/${post._id}`,
-                { headers: { Authorization: `Bearer ${token}` } }
+            const { data } = await axiosInstance.delete(
+                `/api/discussion/post/${post._id}`
             );
 
             if (data.success) {
-                toast.success("Post deleted");
+                toast.success('Post deleted');
                 if (onDelete) onDelete();
             } else {
-                toast.error(data.message);
+                toast.error(data.message || 'Unable to delete post');
             }
         } catch (error) {
-            toast.error(error.message);
+            toast.error(error.response?.data?.message || error.message || 'Unable to delete post');
         } finally {
             setIsModalOpen(false);
         }
@@ -52,7 +48,7 @@ const PostCard = ({ post, onDelete }) => {
                         </div>
                     </div>
 
-                    {user && user.id === post.author._id && (
+                    {userData && userData._id === post.author._id && (
                         <button
                             onClick={(e) => {
                                 e.preventDefault();
@@ -73,9 +69,7 @@ const PostCard = ({ post, onDelete }) => {
                     {post.title}
                 </h3>
 
-                <p className="text-gray-400 line-clamp-2 mb-4">
-                    {post.content}
-                </p>
+                <p className="text-gray-400 line-clamp-2 mb-4">{post.content}</p>
 
                 <div className="flex items-center text-gray-400 text-sm gap-4">
                     <div className="flex items-center gap-1">

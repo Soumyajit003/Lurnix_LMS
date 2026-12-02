@@ -1,199 +1,340 @@
-import axios from "axios";
+
 import { createContext, useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
-import { useAuth, useUser } from "@clerk/clerk-react";
 import humanizeDuration from "humanize-duration";
 
-export const AppContext = createContext()
+import axiosInstance, {
+    setAccessToken,
+    getAccessToken,
+    refreshAccessToken,
+} from "../api/axiosInstance";
 
-export const AppContextProvider = (props) => {
+export const AppContext = createContext();
 
-    const backendUrl = import.meta.env.VITE_BACKEND_URL
-    const currency = import.meta.env.VITE_CURRENCY
+export const AppContextProvider = ({ children }) => {
 
-    const navigate = useNavigate()
-    const { getToken } = useAuth()
-    const { user } = useUser()
+    const backendUrl = import.meta.env.VITE_BACKEND_URL;
+    const currency = import.meta.env.VITE_CURRENCY;
 
-    const [showLogin, setShowLogin] = useState(false)
-    const [isEducator, setIsEducator] = useState(false)
-    const [allCourses, setAllCourses] = useState([])
-    const [userData, setUserData] = useState(null)
-    const [enrolledCourses, setEnrolledCourses] = useState([])
+    const navigate = useNavigate();
 
-    // Fetch All Courses
-    const fetchAllCourses = async () => {
+    const [showLogin, setShowLogin] = useState(false);
+    const [isEducator, setIsEducator] = useState(false);
+    const [allCourses, setAllCourses] = useState([]);
+    const [userData, setUserData] = useState(null);
+    const [enrolledCourses, setEnrolledCourses] = useState([]);
 
-        try {
+    // Indicates whether we are checking the existing login session.
+    const [authLoading, setAuthLoading] = useState(true);
 
-            const { data } = await axios.get(backendUrl + '/api/course/all');
 
-            if (data.success) {
-                setAllCourses(data.courses)
-            } else {
-                toast.error(data.message)
-            }
+    // ------------------------------------
+    // AUTHENTICATION FUNCTIONS
+    // ------------------------------------
 
-        } catch (error) {
-            toast.error(error.message)
-        }
-
-    }
-
-    // Fetch UserData 
-    // const fetchUserData = async () => {
-
-    //     try {
-
-    //         if (user.publicMetadata.role === 'educator') {
-    //             setIsEducator(true)
-    //         }
-
-    //         const token = await getToken();
-
-    //         const { data } = await axios.get(backendUrl + '/api/user/data',
-    //             { headers: { Authorization: `Bearer ${token}` } })
-
-    //         if (data.success) {
-    //             setUserData(data.user)
-    //         } else (
-    //             toast.error(data.message)
-    //         )
-
-    //     } catch (error) {
-    //         toast.error(error.message)
-    //     }
-
-    // }
-
+    // Fetch logged-in user's information.
     const fetchUserData = async () => {
         try {
-            console.log(user);
-
-
-            if (!user) return; // prevent crash
-
-            if (user?.publicMetadata?.role === 'educator') {
-                setIsEducator(true)
-            }
-
-            const token = await getToken();
-            if (!token) return; // prevent null token issue
-
-            const { data } = await axios.get(
-                backendUrl + '/api/user/data',
-                { headers: { Authorization: `Bearer ${token}` } }
-            )
-            console.log(data.user);
-
+            const { data } = await axiosInstance.get("/api/user/data");
 
             if (data.success) {
-                setUserData(data.user)
+                setUserData(data.user);
+                setIsEducator(data.user.role === "educator");
+                return data.user;
+            }
+
+            throw new Error(data.message || "Unable to fetch user data");
+
+        } catch (error) {
+            console.error("Fetch user data error:", error);
+            throw error;
+        }
+    };
+
+
+    // Register a new user.
+    const register = async (name, email, password, role) => {
+        try {
+            const { data } = await axiosInstance.post("/api/auth/register", {
+                name,
+                email,
+                password,
+                role,
+            });
+
+            if (!data.success) {
+                throw new Error(data.message || "Registration failed");
+            }
+
+            setAccessToken(data.accessToken);
+
+            if (data.user) {
+                setUserData(data.user);
+                setIsEducator(data.user.role === "educator");
             } else {
-                toast.error(data.message)
+                await fetchUserData();
+            }
+
+            await fetchUserEnrolledCourses();
+
+            toast.success(data.message || "Registration successful!");
+            navigate("/");
+
+            return data;
+
+        } catch (error) {
+            toast.error(
+                error.response?.data?.message ||
+                error.message ||
+                "Registration failed"
+            );
+
+            throw error;
+        }
+    };
+
+
+    // Login an existing user.
+    const login = async (email, password) => {
+        try {
+            const { data } = await axiosInstance.post("/api/auth/login", {
+                email,
+                password,
+            });
+
+            if (!data.success) {
+                throw new Error(data.message || "Login failed");
+            }
+
+            setAccessToken(data.accessToken);
+
+            let loggedInUser;
+
+            if (data.user) {
+                loggedInUser = data.user;
+                setUserData(data.user);
+                setIsEducator(data.user.role === "educator");
+            } else {
+                loggedInUser = await fetchUserData();
+            }
+
+            await fetchUserEnrolledCourses();
+
+            toast.success(data.message || "Login successful!");
+
+            // Redirect based on user role
+            navigate("/");
+
+            return data;
+
+        } catch (error) {
+            toast.error(
+                error.response?.data?.message ||
+                error.message ||
+                "Login failed"
+            );
+
+            throw error;
+        }
+    };
+
+
+    // Logout the current user.
+    const logout = async () => {
+        try {
+            await axiosInstance.post("/api/auth/logout");
+        } catch (error) {
+            console.error("Logout error:", error);
+        } finally {
+            setAccessToken(null);
+            setUserData(null);
+            setEnrolledCourses([]);
+            setIsEducator(false);
+
+            toast.success("Logged out successfully!");
+            navigate("/");
+        }
+    };
+
+
+    // Get enrolled courses of the logged-in user.
+    const fetchUserEnrolledCourses = async () => {
+        if (!getAccessToken()) return;
+
+        try {
+            const { data } = await axiosInstance.get(
+                "/api/user/enrolled-courses"
+            );
+
+            if (data.success) {
+                setEnrolledCourses(data.enrolledCourses.reverse());
+            } else {
+                toast.error(data.message);
             }
 
         } catch (error) {
-            toast.error(error.response?.data?.message || error.message)
+            console.error("Fetch enrolled courses error:", error);
         }
-    }
+    };
 
-    // Fetch User Enrolled Courses
-    const fetchUserEnrolledCourses = async () => {
 
-        const token = await getToken();
+    // ------------------------------------
+    // COURSE FUNCTIONS
+    // ------------------------------------
 
-        const { data } = await axios.get(backendUrl + '/api/user/enrolled-courses',
-            { headers: { Authorization: `Bearer ${token}` } })
+    // Fetch all courses.
+    const fetchAllCourses = async () => {
+        try {
+            const { data } = await axiosInstance.get("/api/course/all");
 
-        if (data.success) {
-            setEnrolledCourses(data.enrolledCourses.reverse())
-        } else (
-            toast.error(data.message)
-        )
+            if (data.success) {
+                setAllCourses(data.courses);
+            } else {
+                toast.error(data.message);
+            }
 
-    }
+        } catch (error) {
+            toast.error(error.message);
+        }
+    };
 
-    // Function to Calculate Course Chapter Time
+
+    // Calculate chapter duration.
     const calculateChapterTime = (chapter) => {
+        let time = 0;
 
-        let time = 0
+        chapter.chapterContent.forEach((lecture) => {
+            time += lecture.lectureDuration;
+        });
 
-        chapter.chapterContent.map((lecture) => time += lecture.lectureDuration)
+        return humanizeDuration(time * 60 * 1000, {
+            units: ["h", "m"],
+        });
+    };
 
-        return humanizeDuration(time * 60 * 1000, { units: ["h", "m"] })
 
-    }
-
-    // Function to Calculate Course Duration
+    // Calculate complete course duration.
     const calculateCourseDuration = (course) => {
+        let time = 0;
 
-        let time = 0
+        course.courseContent.forEach((chapter) => {
+            chapter.chapterContent.forEach((lecture) => {
+                time += lecture.lectureDuration;
+            });
+        });
 
-        course.courseContent.map(
-            (chapter) => chapter.chapterContent.map(
-                (lecture) => time += lecture.lectureDuration
-            )
-        )
+        return humanizeDuration(time * 60 * 1000, {
+            units: ["h", "m"],
+        });
+    };
 
-        return humanizeDuration(time * 60 * 1000, { units: ["h", "m"] })
 
-    }
-
+    // Calculate average course rating.
     const calculateRating = (course) => {
-
-        if (course.courseRatings.length === 0) {
-            return 0
+        if (!course.courseRatings || course.courseRatings.length === 0) {
+            return 0;
         }
 
-        let totalRating = 0
-        course.courseRatings.forEach(rating => {
-            totalRating += rating.rating
-        })
-        return Math.floor(totalRating / course.courseRatings.length)
-    }
+        let totalRating = 0;
 
+        course.courseRatings.forEach((rating) => {
+            totalRating += rating.rating;
+        });
+
+        return Math.floor(totalRating / course.courseRatings.length);
+    };
+
+
+    // Calculate total number of lectures.
     const calculateNoOfLectures = (course) => {
         let totalLectures = 0;
-        course.courseContent.forEach(chapter => {
+
+        course.courseContent.forEach((chapter) => {
             if (Array.isArray(chapter.chapterContent)) {
                 totalLectures += chapter.chapterContent.length;
             }
         });
+
         return totalLectures;
-    }
+    };
 
 
+    // ------------------------------------
+    // INITIAL DATA AND SESSION RESTORATION
+    // ------------------------------------
+
+    // Fetch all courses when the application starts.
     useEffect(() => {
-        fetchAllCourses()
-    }, [])
+        fetchAllCourses();
+    }, []);
 
-    // Fetch User's Data if User is Logged In
+
+    // Restore the login session after page reload.
     useEffect(() => {
-        console.log(user);
+        const restoreSession = async () => {
+            try {
+                await refreshAccessToken();
 
-        if (user) {
-            fetchUserData()
-            fetchUserEnrolledCourses()
-        }
-    }, [user])
+                await fetchUserData();
+                await fetchUserEnrolledCourses();
+
+            } catch (error) {
+                // No valid session exists.
+                setAccessToken(null);
+                setUserData(null);
+                setEnrolledCourses([]);
+                setIsEducator(false);
+
+            } finally {
+                setAuthLoading(false);
+            }
+        };
+
+        restoreSession();
+    }, []);
+
+
+    // ------------------------------------
+    // CONTEXT VALUE
+    // ------------------------------------
 
     const value = {
-        showLogin, setShowLogin,
-        backendUrl, currency, navigate,
-        userData, setUserData, getToken,
-        allCourses, fetchAllCourses,
-        enrolledCourses, fetchUserEnrolledCourses,
-        calculateChapterTime, calculateCourseDuration,
-        calculateRating, calculateNoOfLectures,
-        isEducator, setIsEducator,
-    }
+        showLogin,
+        setShowLogin,
+
+        backendUrl,
+        currency,
+        navigate,
+
+        userData,
+        setUserData,
+
+        isEducator,
+        setIsEducator,
+
+        authLoading,
+        login,
+        register,
+        logout,
+        getToken: getAccessToken,
+
+        allCourses,
+        fetchAllCourses,
+
+        enrolledCourses,
+        fetchUserEnrolledCourses,
+
+        calculateChapterTime,
+        calculateCourseDuration,
+        calculateRating,
+        calculateNoOfLectures,
+    };
+
 
     return (
         <AppContext.Provider value={value}>
-            {props.children}
+            {children}
         </AppContext.Provider>
-    )
-
-}
+    );
+};

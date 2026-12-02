@@ -13,7 +13,7 @@ const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 export const generateQuiz = async (req, res) => {
     try {
         const { topics, difficulty, numberOfQuestions } = req.body;
-        const userId = req.auth.userId;
+        const userId = req.userId;
 
         if (!topics || !difficulty || !numberOfQuestions) {
             return res.json({ success: false, message: "Missing required fields" });
@@ -112,7 +112,7 @@ const isAnswerCorrect = (userAns, correctAns, options) => {
 export const submitQuiz = async (req, res) => {
     try {
         const { quizId, userAnswers } = req.body;
-        const userId = req.auth.userId;
+        const userId = req.userId;
 
         const quiz = await Quiz.findById(quizId);
 
@@ -172,7 +172,7 @@ export const submitQuiz = async (req, res) => {
 export const getQuizById = async (req, res) => {
     try {
         const { quizId } = req.params;
-        const userId = req.auth.userId;
+        const userId = req.userId;
 
         const quiz = await Quiz.findById(quizId);
 
@@ -189,7 +189,7 @@ export const getQuizById = async (req, res) => {
 // Get User Quizzes
 export const getUserQuizzes = async (req, res) => {
     try {
-        const userId = req.auth.userId;
+        const userId = req.userId;
         const quizzes = await Quiz.find({ userId }).sort({ createdAt: -1 });
 
         res.json({ success: true, quizzes });
@@ -279,7 +279,7 @@ export const generateRoadmap = async (req, res) => {
 export const saveRoadmap = async (req, res) => {
     try {
         const { goal, level, studyTime, learningStyle, roadmapData } = req.body;
-        const userId = req.auth.userId;
+        const userId = req.userId;
 
         if (!roadmapData) {
             return res.json({ success: false, message: "No roadmap data to save" });
@@ -304,7 +304,7 @@ export const saveRoadmap = async (req, res) => {
 // Get User Roadmaps
 export const getUserRoadmaps = async (req, res) => {
     try {
-        const userId = req.auth.userId;
+        const userId = req.userId;
         const roadmaps = await Roadmap.find({ userId }).sort({ createdAt: -1 });
 
         res.json({ success: true, roadmaps });
@@ -316,7 +316,7 @@ export const getUserRoadmaps = async (req, res) => {
 // Review Resume
 export const reviewResume = async (req, res) => {
     try {
-        const userId = req.auth.userId;
+        const userId = req.userId;
         const { targetJobDescription, manualResumeText } = req.body;
 
         let resumeText = '';
@@ -329,7 +329,7 @@ export const reviewResume = async (req, res) => {
                 const parser = new PDFParse({ data: new Uint8Array(dataBuffer) });
                 const result = await parser.getText();
                 resumeText = result.text;
-                
+
                 // Cleanup the temp file
                 try {
                     fs.unlinkSync(req.file.path);
@@ -457,7 +457,7 @@ export const reviewResume = async (req, res) => {
 // Get User Resume Reviews
 export const getUserResumeReviews = async (req, res) => {
     try {
-        const userId = req.auth.userId;
+        const userId = req.userId;
         const reviews = await ResumeReview.find({ userId }).sort({ createdAt: -1 });
 
         res.json({ success: true, reviews });

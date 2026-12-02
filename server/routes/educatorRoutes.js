@@ -1,25 +1,37 @@
-import express from 'express'
-import { addCourse, educatorDashboardData, getEducatorCourses, getEnrolledStudentsData, updateRoleToEducator } from '../controllers/educatorController.js';
-import upload from '../configs/multer.js';
-import { protectEducator } from '../middlewares/authMiddleware.js';
 
+import express from "express";
 
-const educatorRouter = express.Router()
+import {
+    addCourse,
+    educatorDashboardData,
+    getEducatorCourses,
+    getEnrolledStudentsData,
+} from "../controllers/educatorController.js";
 
-// Add Educator Role 
-educatorRouter.get('/update-role', updateRoleToEducator)
+import upload from "../configs/multer.js";
 
-// Add Courses 
-educatorRouter.post('/add-course', upload.single('image'), protectEducator, addCourse)
+import { protect } from "../middlewares/authMiddleware.js";
+import { requireRole } from "../middlewares/roleMiddleware.js";
 
-// Get Educator Courses 
-educatorRouter.get('/courses', protectEducator, getEducatorCourses)
+const educatorRouter = express.Router();
+
+// All educator routes require authentication and educator role
+educatorRouter.use(protect, requireRole("educator"));
+
+// Add Courses
+educatorRouter.post(
+    "/add-course",
+    upload.single("image"),
+    addCourse
+);
+
+// Get Educator Courses
+educatorRouter.get("/courses", getEducatorCourses);
 
 // Get Educator Dashboard Data
-educatorRouter.get('/dashboard', protectEducator, educatorDashboardData)
+educatorRouter.get("/dashboard", educatorDashboardData);
 
-// Get Educator Students Data
-educatorRouter.get('/enrolled-students', protectEducator, getEnrolledStudentsData)
-
+// Get Enrolled Students Data
+educatorRouter.get("/enrolled-students", getEnrolledStudentsData);
 
 export default educatorRouter;
