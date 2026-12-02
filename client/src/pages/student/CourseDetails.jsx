@@ -2,13 +2,13 @@ import React, { useContext, useEffect, useState } from "react";
 import Footer from "../../components/student/Footer";
 import { assets } from "../../assets/assets";
 import { useParams } from "react-router-dom";
-import axios from "axios";
 import { AppContext } from "../../context/AppContext";
 import { toast } from "react-toastify";
 import humanizeDuration from "humanize-duration";
 import YouTube from "react-youtube";
-import { useAuth } from "@clerk/clerk-react";
 import Loading from "../../components/student/Loading";
+import axiosInstance from "../../api/axiosInstance";
+
 
 const CourseDetails = () => {
   const { id } = useParams();
@@ -26,11 +26,12 @@ const CourseDetails = () => {
     calculateRating,
     calculateNoOfLectures,
   } = useContext(AppContext);
-  const { getToken } = useAuth();
 
   const fetchCourseData = async () => {
     try {
-      const { data } = await axios.get(backendUrl + "/api/course/" + id);
+      const { data } = await axiosInstance.get(
+        backendUrl + "/api/course/" + id
+      );
 
       if (data.success) {
         setCourseData(data.courseData);
@@ -53,8 +54,6 @@ const CourseDetails = () => {
 
   const enrollCourse = async () => {
     try {
-      console.log(userData);
-
       if (!userData) {
         return toast.warn("Login to Enroll");
       }
@@ -63,12 +62,9 @@ const CourseDetails = () => {
         return toast.warn("Already Enrolled");
       }
 
-      const token = await getToken();      
-
-      const { data } = await axios.post(
+      const { data } = await axiosInstance.post(
         backendUrl + "/api/user/purchase",
-        { courseId: courseData._id },
-        { headers: { Authorization: `Bearer ${token}` } },
+        { courseId: courseData._id }
       );
 
       if (data.success) {
@@ -78,10 +74,11 @@ const CourseDetails = () => {
         toast.error(data.message);
       }
     } catch (error) {
-      toast.error(error.message);
+      toast.error(
+        error.response?.data?.message || error.message
+      );
     }
   };
-
   useEffect(() => {
     fetchCourseData();
   }, []);

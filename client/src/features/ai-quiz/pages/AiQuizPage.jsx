@@ -1,6 +1,5 @@
 import React, { useEffect, useCallback } from 'react';
 import { useNavigate, useParams, useLocation, useMatch } from 'react-router-dom';
-import { useAuth } from '@clerk/clerk-react';
 import { useContext } from 'react';
 import { AppContext } from '../../../context/AppContext';
 
@@ -32,8 +31,7 @@ const AiQuizContent = () => {
         showExitConfirmPopup, setShowExitConfirmPopup
     } = context;
 
-    const { backendUrl } = useContext(AppContext);
-    const { getToken } = useAuth();
+    const { backendUrl, getToken } = useContext(AppContext);
     const navigate = useNavigate();
     const location = useLocation();
 

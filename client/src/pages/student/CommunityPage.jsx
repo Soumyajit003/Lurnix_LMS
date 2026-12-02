@@ -1,16 +1,14 @@
 import React, { useState, useEffect, useContext } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { AppContext } from '../../context/AppContext';
-import { useUser } from '@clerk/clerk-react';
-import axios from 'axios';
+import axiosInstance from '../../api/axiosInstance';
 import PostCard from '../../components/student/PostCard';
 import CreatePostModal from '../../components/student/CreatePostModal';
 import Loading from '../../components/student/Loading';
 
 const CommunityPage = () => {
     const { slug } = useParams();
-    const { backendUrl } = useContext(AppContext);
-    const { user } = useUser();
+    const { userData } = useContext(AppContext);
     const [posts, setPosts] = useState([]);
     const [community, setCommunity] = useState(null);
     const [loading, setLoading] = useState(true);
@@ -18,7 +16,7 @@ const CommunityPage = () => {
 
     const fetchPosts = async () => {
         try {
-            const { data } = await axios.get(`${backendUrl}/api/discussion/${slug}/posts`);
+            const { data } = await axiosInstance.get(`/api/discussion/${slug}/posts`);
             if (data.success) {
                 setPosts(data.posts);
                 setCommunity(data.community);
@@ -31,11 +29,12 @@ const CommunityPage = () => {
     };
 
     useEffect(() => {
+        setLoading(true);
         fetchPosts();
     }, [slug]);
 
     if (loading) {
-        return <Loading />
+        return <Loading />;
     }
 
     if (!community) {
@@ -45,7 +44,6 @@ const CommunityPage = () => {
     return (
         <div className="min-h-screen bg-transparent text-white pt-10 pb-20">
             <div className="px-4 sm:px-10 md:px-14 lg:px-36">
-
                 <div className="flex flex-col md:flex-row md:items-center justify-between mb-10 gap-4">
                     <div>
                         <Link to="/discussion" className="text-purple-400 hover:text-purple-300 mb-4 inline-block flex items-center">
@@ -57,7 +55,8 @@ const CommunityPage = () => {
                         <h1 className="text-4xl font-bold">{community.name}</h1>
                         <p className="text-gray-400 mt-2">{community.description}</p>
                     </div>
-                    {user && (
+
+                    {userData && (
                         <button
                             onClick={() => setIsModalOpen(true)}
                             className="bg-primary text-white px-8 py-3 rounded-full hover:bg-opacity-90 transition-all shadow-lg"

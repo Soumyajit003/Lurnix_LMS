@@ -1,10 +1,10 @@
 import React, { useState, useContext } from 'react';
 import { AppContext } from '../../context/AppContext';
-import axios from 'axios';
+import axiosInstance from '../../api/axiosInstance';
 import { toast } from 'react-toastify';
 
 const CreatePostModal = ({ isOpen, onClose, communityId, onPostCreated }) => {
-    const { backendUrl, getToken } = useContext(AppContext);
+    const { userData } = useContext(AppContext);
     const [title, setTitle] = useState('');
     const [content, setContent] = useState('');
     const [loading, setLoading] = useState(false);
@@ -13,27 +13,44 @@ const CreatePostModal = ({ isOpen, onClose, communityId, onPostCreated }) => {
 
     const handleSubmit = async (e) => {
         e.preventDefault();
+
+        if (!userData) {
+            toast.error('Please log in to create a post.');
+            return;
+        }
+
+        if (!title.trim() || !content.trim()) {
+            toast.error('Please enter both a title and content.');
+            return;
+        }
+
         setLoading(true);
 
         try {
-            const token = await getToken();
-            const { data } = await axios.post(
-                `${backendUrl}/api/discussion/post`,
-                { title, content, communityId },
-                { headers: { Authorization: `Bearer ${token}` } }
+            const { data } = await axiosInstance.post(
+                '/api/discussion/post',
+                {
+                    title: title.trim(),
+                    content: content.trim(),
+                    communityId,
+                }
             );
 
             if (data.success) {
-                toast.success(data.message);
+                toast.success(data.message || 'Post created successfully');
                 onPostCreated();
                 onClose();
                 setTitle('');
                 setContent('');
             } else {
-                toast.error(data.message);
+                toast.error(data.message || 'Unable to create post');
             }
         } catch (error) {
-            toast.error(error.message);
+            toast.error(
+                error.response?.data?.message ||
+                error.message ||
+                'Unable to create post'
+            );
         } finally {
             setLoading(false);
         }
@@ -73,7 +90,7 @@ const CreatePostModal = ({ isOpen, onClose, communityId, onPostCreated }) => {
                             onChange={(e) => setContent(e.target.value)}
                             className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-purple-500 transition-all resize-none"
                             placeholder="Share your thoughts or questions..."
-                        ></textarea>
+                        />
                     </div>
 
                     <div className="flex justify-end gap-4">

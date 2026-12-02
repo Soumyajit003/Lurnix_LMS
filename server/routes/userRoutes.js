@@ -1,15 +1,39 @@
-import express from 'express'
-import { addUserRating, getUserCourseProgress, getUserData, purchaseCourse, updateUserCourseProgress, userEnrolledCourses } from '../controllers/userController.js';
 
+import express from "express";
 
-const userRouter = express.Router()
+import {
+    addUserRating,
+    getUserCourseProgress,
+    getUserData,
+    purchaseCourse,
+    updateUserCourseProgress,
+    userEnrolledCourses,
+    verifyPurchase,
+} from "../controllers/userController.js";
 
-// Get user Data
-userRouter.get('/data', getUserData)
-userRouter.post('/purchase', purchaseCourse)
-userRouter.get('/enrolled-courses', userEnrolledCourses)
-userRouter.post('/update-course-progress', updateUserCourseProgress)
-userRouter.post('/get-course-progress', getUserCourseProgress)
-userRouter.post('/add-rating', addUserRating)
+import { protect } from "../middlewares/authMiddleware.js";
+
+const userRouter = express.Router();
+
+// Get User Data
+userRouter.get("/data", protect, getUserData);
+
+// Purchase Course
+userRouter.post("/purchase", protect, purchaseCourse);
+
+// Verify Course Purchase
+userRouter.post("/verify-purchase", protect, verifyPurchase);
+
+// Get Enrolled Courses
+userRouter.get("/enrolled-courses", protect, userEnrolledCourses);
+
+// Update Course Progress
+userRouter.post("/update-course-progress", protect, updateUserCourseProgress);
+
+// Get Course Progress
+userRouter.post("/get-course-progress", protect, getUserCourseProgress);
+
+// Add Course Rating
+userRouter.post("/add-rating", protect, addUserRating);
 
 export default userRouter;

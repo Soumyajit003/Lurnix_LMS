@@ -3,6 +3,7 @@ import { CourseProgress } from "../models/CourseProgress.js"
 import { Purchase } from "../models/Purchase.js"
 import User from "../models/User.js"
 import stripe from "stripe"
+import { completePurchase } from "./webhooks.js"
 
 
 
@@ -10,7 +11,7 @@ import stripe from "stripe"
 export const getUserData = async (req, res) => {
     try {
 
-        const userId = req.auth.userId
+        const userId = req.userId;
 
         const user = await User.findById(userId)
 
@@ -76,7 +77,7 @@ export const purchaseCourse = async (req, res) => {
         const { origin } = req.headers
 
 
-        const userId = req.auth.userId
+        const userId = req.userId;
 
         const courseData = await Course.findById(courseId)
         const userData = await User.findById(userId)
@@ -111,7 +112,7 @@ export const purchaseCourse = async (req, res) => {
         }]
 
         const session = await stripeInstance.checkout.sessions.create({
-            success_url: `${origin}/loading/my-enrollments`,
+            success_url: `${origin}/loading/my-enrollments?session_id={CHECKOUT_SESSION_ID}`,
             cancel_url: `${origin}/`,
             line_items: line_items,
             mode: 'payment',
@@ -128,12 +129,54 @@ export const purchaseCourse = async (req, res) => {
     }
 }
 
+// Verify Stripe Checkout Session and Enroll User
+export const verifyPurchase = async (req, res) => {
+    try {
+        const { sessionId } = req.body;
+        const userId = req.userId;
+
+        if (!sessionId) {
+            return res.status(400).json({ success: false, message: "Session ID is required" });
+        }
+
+        const stripeInstance = new stripe(process.env.STRIPE_SECRET_KEY);
+        const session = await stripeInstance.checkout.sessions.retrieve(sessionId);
+
+        if (session.payment_status !== "paid") {
+            return res.status(400).json({ success: false, message: "Payment not completed" });
+        }
+
+        const purchaseId = session.metadata?.purchaseId;
+        if (!purchaseId) {
+            return res.status(400).json({ success: false, message: "Purchase ID missing from session" });
+        }
+
+        const purchase = await Purchase.findById(purchaseId);
+        if (!purchase) {
+            return res.status(404).json({ success: false, message: "Purchase not found" });
+        }
+
+        if (purchase.userId.toString() !== userId.toString()) {
+            return res.status(403).json({ success: false, message: "Unauthorized purchase verification" });
+        }
+
+        const result = await completePurchase(purchaseId);
+        if (!result.success) {
+            return res.status(result.status || 400).json({ success: false, message: result.message });
+        }
+
+        return res.json({ success: true, message: "Course enrolled successfully" });
+    } catch (error) {
+        return res.status(500).json({ success: false, message: error.message });
+    }
+};
+
 // Users Enrolled Courses With Lecture Links
 export const userEnrolledCourses = async (req, res) => {
 
     try {
 
-        const userId = req.auth.userId
+        const userId = req.userId;
 
         const userData = await User.findById(userId)
             .populate('enrolledCourses')
@@ -151,7 +194,7 @@ export const updateUserCourseProgress = async (req, res) => {
 
     try {
 
-        const userId = req.auth.userId
+        const userId = req.userId;
 
         const { courseId, lectureId } = req.body
 
@@ -189,7 +232,7 @@ export const getUserCourseProgress = async (req, res) => {
 
     try {
 
-        const userId = req.auth.userId
+        const userId = req.userId;
 
         const { courseId } = req.body
 
@@ -206,7 +249,7 @@ export const getUserCourseProgress = async (req, res) => {
 // Add User Ratings to Course
 export const addUserRating = async (req, res) => {
 
-    const userId = req.auth.userId;
+    const userId = req.userId;
     const { courseId, rating } = req.body;
 
     // Validate inputs

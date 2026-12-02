@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useState } from 'react'
 import { AppContext } from '../../context/AppContext'
 import axios from 'axios'
 import { Line } from 'rc-progress';
+import { toast } from 'react-toastify';
 import Footer from '../../components/student/Footer';
 
 const MyEnrollments = () => {

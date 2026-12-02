@@ -1,14 +1,12 @@
 import React, { useState, useContext } from 'react';
 import { AppContext } from '../../context/AppContext';
-import { useUser } from '@clerk/clerk-react';
-import axios from 'axios';
+import axiosInstance from '../../api/axiosInstance';
 import { toast } from 'react-toastify';
 import moment from 'moment';
 import ConfirmModal from './ConfirmModal';
 
 const CommentSection = ({ postId, initialComments, onCommentAdded }) => {
-    const { backendUrl, getToken } = useContext(AppContext);
-    const { user } = useUser();
+    const { userData } = useContext(AppContext);
     const [content, setContent] = useState('');
     const [loading, setLoading] = useState(false);
     const [isModalOpen, setIsModalOpen] = useState(false);
@@ -20,22 +18,20 @@ const CommentSection = ({ postId, initialComments, onCommentAdded }) => {
         setLoading(true);
 
         try {
-            const token = await getToken();
-            const { data } = await axios.post(
-                `${backendUrl}/api/discussion/comment`,
-                { content, postId },
-                { headers: { Authorization: `Bearer ${token}` } }
+            const { data } = await axiosInstance.post(
+                '/api/discussion/comment',
+                { content, postId }
             );
 
             if (data.success) {
-                toast.success("Comment added!");
+                toast.success('Comment added!');
                 setContent('');
                 onCommentAdded();
             } else {
-                toast.error(data.message);
+                toast.error(data.message || 'Unable to add comment');
             }
         } catch (error) {
-            toast.error(error.message);
+            toast.error(error.response?.data?.message || error.message || 'Unable to add comment');
         } finally {
             setLoading(false);
         }
@@ -43,20 +39,20 @@ const CommentSection = ({ postId, initialComments, onCommentAdded }) => {
 
     const handleDeleteComment = async () => {
         if (!commentToDelete) return;
+
         try {
-            const token = await getToken();
-            const { data } = await axios.delete(
-                `${backendUrl}/api/discussion/comment/${commentToDelete}`,
-                { headers: { Authorization: `Bearer ${token}` } }
+            const { data } = await axiosInstance.delete(
+                `/api/discussion/comment/${commentToDelete}`
             );
+
             if (data.success) {
-                toast.success("Comment deleted");
+                toast.success('Comment deleted');
                 onCommentAdded();
             } else {
-                toast.error(data.message);
+                toast.error(data.message || 'Unable to delete comment');
             }
         } catch (error) {
-            toast.error(error.message);
+            toast.error(error.response?.data?.message || error.message || 'Unable to delete comment');
         } finally {
             setIsModalOpen(false);
             setCommentToDelete(null);
@@ -64,14 +60,13 @@ const CommentSection = ({ postId, initialComments, onCommentAdded }) => {
     };
 
     return (
-        <>
         <div>
             <h3 className="text-2xl font-bold mb-8 flex items-center gap-2">
                 Comments
                 <span className="text-gray-500 text-lg font-normal">({initialComments.length})</span>
             </h3>
 
-            {user ? (
+            {userData ? (
                 <form onSubmit={handleCommentSubmit} className="mb-12">
                     <div className="relative">
                         <textarea
@@ -81,7 +76,7 @@ const CommentSection = ({ postId, initialComments, onCommentAdded }) => {
                             onChange={(e) => setContent(e.target.value)}
                             className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-purple-500 transition-all resize-none"
                             placeholder="Add a comment..."
-                        ></textarea>
+                        />
                         <button
                             type="submit"
                             disabled={loading || !content.trim()}
@@ -113,7 +108,7 @@ const CommentSection = ({ postId, initialComments, onCommentAdded }) => {
                                 </div>
                             </div>
 
-                            {user && user.id === comment.author._id && (
+                            {userData && userData._id === comment.author._id && (
                                 <button
                                     onClick={(e) => {
                                         e.stopPropagation();
@@ -129,9 +124,7 @@ const CommentSection = ({ postId, initialComments, onCommentAdded }) => {
                                 </button>
                             )}
                         </div>
-                        <p className="text-gray-300 text-sm leading-relaxed">
-                            {comment.content}
-                        </p>
+                        <p className="text-gray-300 text-sm leading-relaxed">{comment.content}</p>
                     </div>
                 ))}
             </div>
@@ -145,7 +138,6 @@ const CommentSection = ({ postId, initialComments, onCommentAdded }) => {
                 }}
             />
         </div>
-        </>
     );
 };
 
